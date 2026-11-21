@@ -20,7 +20,7 @@ public class MainMenuManager : MonoBehaviour
 
     public void StartGame()
     {
-        SceneManager.LoadScene("MainScene");
+        SceneManager.LoadScene("MainScene - kerb");
     }
 
     public void ShowSettings()

@@ -42,6 +42,12 @@
             "scenes": [],
             "dependencyType": 0,
             "icon": null
+          },
+          {
+            "name": "Required by UnityWebRequestAssetBundle Module",
+            "scenes": [],
+            "dependencyType": 2,
+            "icon": "package/com.unity.modules.unitywebrequestassetbundle"
           }
         ]
       },
@@ -52,7 +58,7 @@
             "name": "AudioBehaviour",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -61,7 +67,7 @@
             "name": "AudioClip",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -70,7 +76,7 @@
             "name": "AudioListener",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -91,7 +97,7 @@
             "name": "AudioResource",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -100,7 +106,7 @@
             "name": "AudioSource",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -150,7 +156,7 @@
             "name": "Camera",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -173,7 +179,7 @@
             "name": "Cubemap",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -194,7 +200,7 @@
             "name": "EditorExtension",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 1,
             "icon": null
@@ -209,7 +215,7 @@
             "name": "GameObject",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -242,7 +248,7 @@
             "name": "LevelGameManager",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 1,
             "icon": null
@@ -251,7 +257,7 @@
             "name": "Light",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -278,7 +284,7 @@
             "name": "LightmapSettings",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -286,7 +292,7 @@
           {
             "name": "LineRenderer",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -301,7 +307,7 @@
             "name": "Material",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -309,7 +315,7 @@
           {
             "name": "Mesh",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -317,7 +323,7 @@
           {
             "name": "MeshFilter",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -325,7 +331,7 @@
           {
             "name": "MeshRenderer",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -334,7 +340,7 @@
             "name": "MonoBehaviour",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -349,7 +355,7 @@
             "name": "MonoScript",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 1,
             "icon": null
@@ -358,7 +364,7 @@
             "name": "NamedObject",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 1,
             "icon": null
@@ -397,7 +403,7 @@
             "name": "RectTransform",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -412,7 +418,7 @@
             "name": "RenderSettings",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -445,7 +451,7 @@
             "name": "Shader",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -472,7 +478,7 @@
             "name": "Sprite",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -485,7 +491,9 @@
           },
           {
             "name": "SpriteRenderer",
-            "scenes": [],
+            "scenes": [
+              "Assets/Scenes/MainScene - kerb.unity"
+            ],
             "dependencyType": 0,
             "icon": null
           },
@@ -760,6 +768,12 @@
             "icon": "package/com.unity.modules.unitywebrequest"
           },
           {
+            "name": "Required by UnityWebRequestAssetBundle Module",
+            "scenes": [],
+            "dependencyType": 2,
+            "icon": "package/com.unity.modules.unitywebrequestassetbundle"
+          },
+          {
             "name": "Required by VFX Module",
             "scenes": [],
             "dependencyType": 2,
@@ -1013,7 +1027,7 @@
           {
             "name": "ParticleSystem",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -1021,7 +1035,7 @@
           {
             "name": "ParticleSystemRenderer",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -1367,6 +1381,12 @@
             "icon": "package/com.unity.modules.unitywebrequest"
           },
           {
+            "name": "Required by UnityWebRequestAssetBundle Module",
+            "scenes": [],
+            "dependencyType": 2,
+            "icon": "package/com.unity.modules.unitywebrequestassetbundle"
+          },
+          {
             "name": "Required by VFX Module",
             "scenes": [],
             "dependencyType": 2,
@@ -1496,7 +1516,7 @@
             "name": "Font",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -1540,7 +1560,7 @@
             "name": "Canvas",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -1548,7 +1568,7 @@
           {
             "name": "CanvasGroup",
             "scenes": [
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -1557,7 +1577,7 @@
             "name": "CanvasRenderer",
             "scenes": [
               "Assets/Scenes/MainMenu.unity",
-              "Assets/Scenes/MainScene.unity"
+              "Assets/Scenes/MainScene - kerb.unity"
             ],
             "dependencyType": 0,
             "icon": null
@@ -1695,12 +1715,22 @@
             "icon": "package/com.unity.modules.unityanalytics"
           },
           {
+            "name": "Required by UnityWebRequestAssetBundle Module",
+            "scenes": [],
+            "dependencyType": 2,
+            "icon": "package/com.unity.modules.unitywebrequestassetbundle"
+          },
+          {
             "name": "Required by Video Module",
             "scenes": [],
             "dependencyType": 2,
             "icon": "package/com.unity.modules.video"
           }
         ]
+      },
+      {
+        "name": "UnityWebRequestAssetBundle",
+        "dependencies": []
       },
       {
         "name": "VFX",

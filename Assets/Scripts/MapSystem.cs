@@ -1,7 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
+using DG.Tweening;
 using Sirenix.OdinInspector;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class MapSystem : MonoBehaviour
 {
@@ -16,7 +19,41 @@ public class MapSystem : MonoBehaviour
 
     [ReadOnly] public GameObject travelerInstance;
 
+    [Header("Landing Pop")]
+    public bool popNode = true;
+    public bool popTraveler = true;
+    [Tooltip("Only pop at the destination, not every node passed on the way.")]
+    public bool popOnlyOnFinalNode = false;
+    [Tooltip("0.3 = grows 30% at the peak.")]
+    public float popScale = 0.3f;
+    public float popDuration = 0.35f;
+    public int popVibrato = 6;
+    [Range(0f, 1f)] public float popElasticity = 0.5f;
+    [Tooltip("Extra pause on in-between nodes after landing.")]
+    public float landPause = 0.1f;
+    public AudioClip landSound;
+    [Tooltip("Optional. Moved to the node and played on landing (turn off Play On Awake).")]
+    public ParticleSystem landParticles;
+
     public float verticalSpacing = 150f;
+
+    [Header("Progress Slider")]
+    [Tooltip("Drag the map's progress bar here. It fills as the traveler moves: first node = empty, last node = full.")]
+    public Slider progressSlider;
+
+    [Header("Area Name")]
+    [Tooltip("Drag your map TextMeshPro here. Shows the area the traveler is at.")]
+    public TMP_Text areaNameText;
+    [Tooltip("One name per node, same order as Map Nodes.")]
+    public string[] areaNames;
+    [Tooltip("{0} = area name. e.g. \"Next stop: {0}\"")]
+    public string areaNameFormat = "{0}";
+    [Tooltip("Pop the text when the name fades back in. 0 = off.")]
+    public float namePopScale = 0.25f;
+    [Tooltip("Fade out when the traveler starts moving.")]
+    public float nameFadeOutDuration = 0.3f;
+    [Tooltip("Fade in when the traveler reaches the destination.")]
+    public float nameFadeInDuration = 0.4f;
 
     [Header("Curve")]
     [Range(0f, 1f)] public float curveStrength = 0.5f;
@@ -41,38 +78,85 @@ public class MapSystem : MonoBehaviour
 
     bool isMoving;
     Coroutine moveRoutine;
+    System.Action<float> travelProgress;
 
     public bool IsMoving => isMoving;
     public int NodeCount => spawnedNodes.Count;
 
+    /// <summary>Old all-in-one: show map, travel, hide map. Kept for compatibility.</summary>
     public void ShowTravel(int nodeIndex, System.Action onFinished)
+    {
+        PrepareTravel();
+        PlayTravel(nodeIndex, () =>
+        {
+            HideMap();
+            onFinished?.Invoke();
+        });
+    }
+
+    /// <summary>
+    /// Call while the screen is covered: turns the map on and snaps the traveler + camera
+    /// to where the traveler currently is, so the map is fully ready when revealed.
+    /// </summary>
+    public void PrepareTravel()
     {
         if (mapView != null)
             mapView.SetActive(true);
 
+        if (spawnedNodes.Count == 0) return;
+
+        if (moveRoutine != null) StopCoroutine(moveRoutine);
+        moveRoutine = null;
+        isMoving = false;
+
+        // Snap traveler + camera to the current node (no glide)
+        FocusNode(currentNodeIndex, true);
+        ShowAreaName(currentNodeIndex, false);
+        SetProgressSlider(currentNodeIndex);
+    }
+
+    /// <summary>
+    /// Call after the reveal: waits, travels to nodeIndex, waits, then onFinished. Map stays visible.
+    /// onProgress gets 0 -> 1 following the traveler's position along the path (use it to fill a bar).
+    /// </summary>
+    public void PlayTravel(int nodeIndex, System.Action onFinished, System.Action<float> onProgress = null)
+    {
         if (!isActiveAndEnabled)
         {
             Debug.LogWarning("MapSystem: this object is turned off, so the map can't animate. Put MapSystem on an object that stays on, or inside the Map View.", this);
             FocusNode(nodeIndex, true);
+            onProgress?.Invoke(1f);
             onFinished?.Invoke();
             return;
         }
 
-        StartCoroutine(TravelRoutine(nodeIndex, onFinished));
+        StartCoroutine(TravelRoutine(nodeIndex, onFinished, onProgress));
     }
 
-    IEnumerator TravelRoutine(int nodeIndex, System.Action onFinished)
+    /// <summary>Call while the screen is covered again.</summary>
+    public void HideMap()
     {
+        if (mapView != null)
+            mapView.SetActive(false);
+    }
+
+    IEnumerator TravelRoutine(int nodeIndex, System.Action onFinished, System.Action<float> onProgress)
+    {
+        onProgress?.Invoke(0f);
         yield return new WaitForSeconds(delayBeforeTravel);
 
+        travelProgress = onProgress;
+        HideAreaName();                 // fade out as the traveler leaves
         FocusNode(nodeIndex, false);
         while (isMoving)
             yield return null;
+        travelProgress = null;
+
+        ShowAreaName(currentNodeIndex, true); // arrived: new name fades in + pops
+
+        onProgress?.Invoke(1f); // make sure it ends exactly full
 
         yield return new WaitForSeconds(delayAfterTravel);
-
-        if (mapView != null)
-            mapView.SetActive(false);
 
         onFinished?.Invoke();
     }
@@ -114,6 +198,83 @@ public class MapSystem : MonoBehaviour
 
         currentNodeIndex = 0;
         FocusNode(0, true);
+        ShowAreaName(0, false);
+        SetProgressSlider(0);
+    }
+
+    /// <summary>Set the map slider for a (possibly in-between) node position.</summary>
+    void SetProgressSlider(float nodePosition)
+    {
+        if (progressSlider == null) return;
+
+        int last = Mathf.Max(1, spawnedNodes.Count - 1);
+        progressSlider.DOKill(); // nothing else may tween it at the same time
+        progressSlider.minValue = 0f;
+        progressSlider.maxValue = 1f;
+        progressSlider.wholeNumbers = false;
+        progressSlider.interactable = false;
+        progressSlider.value = Mathf.Clamp01(nodePosition / last);
+    }
+
+    public string GetAreaName(int index)
+    {
+        return areaNames != null && index >= 0 && index < areaNames.Length ? areaNames[index] : "";
+    }
+
+    /// <summary>
+    /// Show the name of a node in the Area Name text.
+    /// animate = fade in + pop, otherwise it just appears.
+    /// </summary>
+    public void ShowAreaName(int index, bool animate)
+    {
+        if (areaNameText == null) return;
+
+        string name = GetAreaName(index);
+        areaNameText.text = string.IsNullOrWhiteSpace(name) ? "" : string.Format(areaNameFormat, name);
+
+        if (!animate || !Application.isPlaying)
+        {
+            KillNameTweens();
+            areaNameText.alpha = 1f;
+            return;
+        }
+
+        FadeName(1f, nameFadeInDuration);
+
+        if (namePopScale > 0f)
+        {
+            Transform t = areaNameText.transform;
+            t.DOKill(true);
+            t.DOPunchScale(t.localScale * namePopScale, 0.35f, 6, 0.5f).SetLink(t.gameObject);
+        }
+    }
+
+    /// <summary>Fade the area name out (used when the traveler leaves).</summary>
+    public void HideAreaName()
+    {
+        if (areaNameText == null) return;
+        FadeName(0f, nameFadeOutDuration);
+    }
+
+    void FadeName(float alpha, float duration)
+    {
+        DOTween.Kill(areaNameText);
+
+        if (duration <= 0f)
+        {
+            areaNameText.alpha = alpha;
+            return;
+        }
+
+        DOTween.To(() => areaNameText.alpha, a => areaNameText.alpha = a, alpha, duration)
+               .SetTarget(areaNameText)
+               .SetLink(areaNameText.gameObject);
+    }
+
+    void KillNameTweens()
+    {
+        DOTween.Kill(areaNameText);
+        areaNameText.transform.DOKill(true);
     }
 
     void SpawnTraveler()
@@ -188,20 +349,68 @@ public class MapSystem : MonoBehaviour
             Vector3 control = GetControlPoint(spawnedNodes[low].position, spawnedNodes[high].position, low);
 
             float progress = 0f;
+            int segments = Mathf.Max(1, path.Count - 1);
 
             while (progress < 1f)
             {
                 progress += Time.deltaTime / moveDurationPerNode;
                 float e = ease.Evaluate(Mathf.Clamp01(progress));
                 t.position = QuadraticLerp(from, control, to, e) + travelOffset;
+
+                // Whole-path progress, following the same ease as the traveler
+                travelProgress?.Invoke((p + Mathf.Clamp01(e)) / segments);
+
+                // Map slider follows the traveler's position between the two nodes
+                SetProgressSlider(Mathf.Lerp(a, b, Mathf.Clamp01(e)));
+
                 yield return null;
             }
 
             t.position = to + travelOffset;
+            travelProgress?.Invoke((p + 1f) / segments);
+            SetProgressSlider(b);
+
+            bool isFinal = p == path.Count - 2;
+
+            if (!popOnlyOnFinalNode || isFinal)
+                PlayLandPop(b);
+
+            if (!isFinal && landPause > 0f)
+                yield return new WaitForSeconds(landPause);
         }
 
         isMoving = false;
         moveRoutine = null;
+    }
+
+    void PlayLandPop(int nodeIndex)
+    {
+        if (popNode && nodeIndex >= 0 && nodeIndex < spawnedNodes.Count)
+            Pop(spawnedNodes[nodeIndex]);
+
+        if (popTraveler && travelerInstance != null)
+            Pop(travelerInstance.transform);
+
+        if (landParticles != null && nodeIndex >= 0 && nodeIndex < spawnedNodes.Count)
+        {
+            landParticles.transform.position = spawnedNodes[nodeIndex].position + travelOffset;
+            landParticles.gameObject.SetActive(true);
+            landParticles.Clear(true);
+            landParticles.Play(true);
+        }
+
+        if (landSound != null && AudioManager.Instance != null)
+            AudioManager.Instance.PlaySFX(landSound);
+    }
+
+    void Pop(Transform target)
+    {
+        if (target == null || popScale <= 0f) return;
+
+        // Finish any previous pop first so the scale snaps back and never drifts
+        target.DOKill(true);
+        target.DOPunchScale(target.localScale * popScale, popDuration, popVibrato, popElasticity)
+              .SetLink(target.gameObject);
     }
 
 

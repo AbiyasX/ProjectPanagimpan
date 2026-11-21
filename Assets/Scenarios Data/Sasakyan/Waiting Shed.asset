@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScenarioData
   scenarioTitle: Waiting shed
   scenaroSypnosis: You got to the waiting shed first.
-  Image: {fileID: 21300000, guid: 56746eb067beac042bb6a18ef9853a92, type: 3}
+  Image: {fileID: 21300000, guid: 740004ccfa16fb34bb709289244cde5f, type: 3}
   goodResult: 
   badResult: 
   textScenario: You got to the waiting shed first, before anybody else. But the people

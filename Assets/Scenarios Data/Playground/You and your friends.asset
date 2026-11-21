@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScenarioData
   scenarioTitle: You and your friends
   scenaroSypnosis: You and your friends are in the middle of your favorite game.
-  Image: {fileID: 21300000, guid: e776a7af7f8c0a8459a23e9d198b797b, type: 3}
+  Image: {fileID: 21300000, guid: db54904016b3a4944b1e3697dd7a82d7, type: 3}
   goodResult: 
   badResult: 
   textScenario: You and your friends are in the middle of your favorite game. Then

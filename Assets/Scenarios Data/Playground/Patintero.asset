@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScenarioData
   scenarioTitle: Patintero!
   scenaroSypnosis: It's time to play Patintero!
-  Image: {fileID: 21300000, guid: e776a7af7f8c0a8459a23e9d198b797b, type: 3}
+  Image: {fileID: 21300000, guid: 008ec5b6bd94ceb4e942491545e0dd52, type: 3}
   goodResult: 
   badResult: 
   textScenario: It's time to play Patintero! You run from the taya so fast that nobody

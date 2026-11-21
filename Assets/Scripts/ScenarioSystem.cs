@@ -1,3 +1,4 @@
+using System.Collections;
 using DG.Tweening;
 using Sirenix.OdinInspector;
 using TMPro;
@@ -22,6 +23,16 @@ public class ScenarioSystem : MonoBehaviour
     public TransitionScript transitionScript;
     [MinValue(0)]
     public float cloudTransitionDuration = 1f;
+    [Tooltip("Start the dialogue while the clouds are still opening, so characters are there as the scene appears.")]
+    public bool startDialogueWhileOpening = true;
+    [Range(0f, 1f), Tooltip("How far through the cloud opening the dialogue starts (0 = as they start to part).")]
+    public float dialogueOpenPoint = 0.3f;
+    [MinValue(0), Tooltip("Pause after the clouds fully open before dialogue starts (only when not starting while opening).")]
+    public float revealDelay = 0.3f;
+    [MinValue(0), Tooltip("Frames to wait under the clouds after loading so layout/sprites settle.")]
+    public int settleFrames = 2;
+    [MinValue(0), Tooltip("Max seconds to wait for the next area's music to load.")]
+    public float audioLoadTimeout = 5f;
 
     [Header("GameUI")]
     public TextMeshProUGUI[] currentplayerText;
@@ -32,7 +43,11 @@ public class ScenarioSystem : MonoBehaviour
 
     [Header("Dialogue")]
     public DialogueSystem dialogueSystem;
+    [Tooltip("Fallback ending dialogue, used when no outcome matches the reward result.")]
     public DialogueData endingDialogue;
+
+    [Header("Outcome")]
+    public RewardOutcomeSystem rewardOutcomeSystem;
 
     [Header("Area Background")]
     public Image backgroundImage;
@@ -53,6 +68,7 @@ public class ScenarioSystem : MonoBehaviour
     private string currentPlayer;
     private bool playerSwitcher = true;
     private int startingPlayer;
+    private int emotionPickerIndex;
     public bool gameStarted = false;
 
     bool isEmotionCorrect = false;
@@ -62,6 +78,9 @@ public class ScenarioSystem : MonoBehaviour
     private int rounds;
     private int correctGuesses;
     private string areaResultMessage;
+    private bool isChangingArea;
+    private bool dialoguePrepared;
+    private bool holdOverallForTravel; // overall bar waits for the map traveler to fill it
 
     private NameSetter nameSetterScript;
 
@@ -83,6 +102,8 @@ public class ScenarioSystem : MonoBehaviour
             resultPanel = FindAnyObjectByType<ResultPanel>(FindObjectsInactive.Include);
         if (transitionScript == null)
             transitionScript = FindAnyObjectByType<TransitionScript>(FindObjectsInactive.Include);
+        if (rewardOutcomeSystem == null)
+            rewardOutcomeSystem = FindAnyObjectByType<RewardOutcomeSystem>(FindObjectsInactive.Include);
     }
 
     private void OnEnable()
@@ -144,7 +165,23 @@ public class ScenarioSystem : MonoBehaviour
         dialogueSystem.PlayDialogue(dialogue, onFinished);
     }
 
-    void ShowAreaBackground(AreasData area)
+    /// <summary>Sets the dialogue up on screen without typing. Returns false if there's nothing to prepare.</summary>
+    bool PrepareDialogue(DialogueData dialogue, System.Action onFinished)
+    {
+        if (dialogueSystem == null || dialogue == null) return false;
+
+        dialogueSystem.SetTextReplacement("{player1}", nameSetterScript.p1Name);
+        dialogueSystem.SetTextReplacement("{player2}", nameSetterScript.p2Name);
+        return dialogueSystem.PrepareDialogue(dialogue, onFinished);
+    }
+
+    void SetCharacterSprites()
+    {
+        if (dialogueSystem == null || Area_Index < 0 || Area_Index >= SceneArea.Length) return;
+        dialogueSystem.SetArea(SceneArea[Area_Index]);
+    }
+
+    void ShowAreaBackground(AreasData area, bool instant = false)
     {
         Sprite sprite = area != null ? area.background : null;
 
@@ -155,23 +192,23 @@ public class ScenarioSystem : MonoBehaviour
         }
 
         if (backgroundImage != null)
-            SetImageSprite(backgroundImage, sprite);
+            SetImageSprite(backgroundImage, sprite, instant);
 
         if (backgroundRenderer != null)
-            SetRendererSprite(backgroundRenderer, sprite);
+            SetRendererSprite(backgroundRenderer, sprite, instant);
 
         if (backgroundImage == null && backgroundRenderer == null)
             Debug.LogWarning("ScenarioSystem: assign a Background Image or Background Renderer to show area backgrounds.");
     }
 
-    void SetImageSprite(Image image, Sprite sprite)
+    void SetImageSprite(Image image, Sprite sprite, bool instant)
     {
         if (image.sprite == sprite && image.gameObject.activeSelf) return;
 
         image.DOKill();
         image.gameObject.SetActive(true);
 
-        if (backgroundFadeDuration <= 0f || image.sprite == null)
+        if (instant || backgroundFadeDuration <= 0f || image.sprite == null)
         {
             image.sprite = sprite;
             image.color = new Color(image.color.r, image.color.g, image.color.b, 1f);
@@ -186,14 +223,14 @@ public class ScenarioSystem : MonoBehaviour
             .SetTarget(image);
     }
 
-    void SetRendererSprite(SpriteRenderer renderer, Sprite sprite)
+    void SetRendererSprite(SpriteRenderer renderer, Sprite sprite, bool instant)
     {
         if (renderer.sprite == sprite && renderer.gameObject.activeSelf) return;
 
         renderer.DOKill();
         renderer.gameObject.SetActive(true);
 
-        if (backgroundFadeDuration <= 0f || renderer.sprite == null)
+        if (instant || backgroundFadeDuration <= 0f || renderer.sprite == null)
         {
             renderer.sprite = sprite;
             renderer.color = new Color(renderer.color.r, renderer.color.g, renderer.color.b, 1f);
@@ -225,23 +262,22 @@ public class ScenarioSystem : MonoBehaviour
         }
     }
 
+    int ActivePlayerIndex()
+    {
+        return playerSwitcher ? startingPlayer : 1 - startingPlayer;
+    }
+
     string nextPlayer()
     {
-        int activePlayer = playerSwitcher ? startingPlayer : 1 - startingPlayer;
-        return currentPlayer = activePlayer == 0 ? nameSetterScript.p1Name : nameSetterScript.p2Name;
+        return currentPlayer = ActivePlayerIndex() == 0 ? nameSetterScript.p1Name : nameSetterScript.p2Name;
     }
 
-    int GetLastPlayerIndex()
+    string GetPlayerName(int index)
     {
-        return playerSwitcher ? 1 - startingPlayer : startingPlayer;
+        return index == 0 ? nameSetterScript.p1Name : nameSetterScript.p2Name;
     }
 
-    string GetLastPlayer()
-    {
-        return GetLastPlayerIndex() == 0 ? nameSetterScript.p1Name : nameSetterScript.p2Name;
-    }
-
-    void ShowResultPanel(int lastPlayerIndex, Emotions faceEmotion, Emotions pickedEmotion, bool isCorrect, System.Action onContinue)
+    void ShowResultPanel(int pickerIndex, Emotions pickedEmotion, Emotions faceEmotion, bool isCorrect, System.Action onContinue)
     {
         if (resultPanel == null)
         {
@@ -250,22 +286,58 @@ public class ScenarioSystem : MonoBehaviour
             return;
         }
 
-        Emotions p1Emotion = lastPlayerIndex == 0 ? faceEmotion : pickedEmotion;
-        Emotions p2Emotion = lastPlayerIndex == 1 ? faceEmotion : pickedEmotion;
+        Emotions p1Emotion = pickerIndex == 0 ? pickedEmotion : faceEmotion;
+        Emotions p2Emotion = pickerIndex == 1 ? pickedEmotion : faceEmotion;
 
         resultPanel.ShowResult(nameSetterScript.p1Name, p1Emotion, nameSetterScript.p2Name, p2Emotion, isCorrect, onContinue);
     }
 
+    /// <summary>Set up + start the current area right away (used for the very first area).</summary>
     public void CurrentArea()
     {
         screenChanger.SetVisible(false);
         if (Area_Index >= SceneArea.Length) return;
 
+        PrepareArea(false);
+        PlayAreaDialogue();
+    }
+
+    /// <summary>Everything visual/audio for the area: music, background, characters. No dialogue yet.</summary>
+    void PrepareArea(bool instant)
+    {
+        if (Area_Index >= SceneArea.Length) return;
+
         AreasData area = SceneArea[Area_Index];
         AudioManager.Instance.PlayBGM(area.BackgroundMusic);
-        ShowAreaBackground(area);
+        ShowAreaBackground(area, instant);
+        SetCharacterSprites();
+    }
 
-        PlayDialogue(area.areaDialogue, continueButton);
+    /// <summary>Starts the area's dialogue, then gameplay (or the ending for story-only areas).</summary>
+    void PlayAreaDialogue()
+    {
+        if (Area_Index >= SceneArea.Length) return;
+
+        AreasData area = SceneArea[Area_Index];
+        PlayDialogue(area.areaDialogue, AfterAreaDialogue());
+    }
+
+    /// <summary>Puts the area dialogue on screen (no typing) while the clouds cover the screen.</summary>
+    bool PrepareAreaDialogue()
+    {
+        if (Area_Index >= SceneArea.Length) return false;
+        return PrepareDialogue(SceneArea[Area_Index].areaDialogue, AfterAreaDialogue());
+    }
+
+    /// <summary>
+    /// What happens after the area dialogue. An area with no scenarios is a story-only area
+    /// (like the final one): go straight to the ending.
+    /// </summary>
+    System.Action AfterAreaDialogue()
+    {
+        AreasData area = SceneArea[Area_Index];
+        bool hasGameplay = area.possbileScenarios != null && area.possbileScenarios.Length > 0;
+        return hasGameplay ? (System.Action)continueButton : EndGame;
     }
 
     public void continueButton()
@@ -284,63 +356,145 @@ public class ScenarioSystem : MonoBehaviour
             playerSwitcher = true;
             correctGuesses = 0;
         }
+        isChangingArea = true;
+        bool hasMap = mapSystem != null && Area_Index < mapSystem.NodeCount;
+
+        // Don't fill the overall bar now; the traveler fills it on the map
+        holdOverallForTravel = hasMap && progressTracker != null;
+
         WaitForRewardPanel(() =>
         {
-            PlayCloudTransition(() =>
+            if (hasMap)
             {
-                screenChanger.SetVisible(false);
-                SetGameUIVisible(false);
-            },
-            () =>
+                // 1) Clouds cover -> hide game UI + build the map view -> clouds open on a ready map
+                // 2) Travel animation plays
+                // 3) Clouds cover the map -> hide map + load next area -> clouds open on a ready scene
+                PlayCloudTransition(
+                    done => StartCoroutine(LoadMap(done)),
+                    () => PlayMapTravel(finished));
+            }
+            else
             {
-                SetGameUIVisible(true);
-
-                bool hasMap = mapSystem != null && Area_Index < mapSystem.NodeCount;
-                if (!hasMap)
-                {
-                    GoToNextArea(finished);
-                    return;
-                }
-
-                ShowMap(() =>
-                {
-                    SetGameUIVisible(false);
-
-                    PlayCloudTransition(() =>
-                    {
-                        screenChanger.SetVisible(false);
-                        SetGameUIVisible(true);
-                        if (!finished)
-                            ShowAreaBackground(SceneArea[Area_Index]);
-                    },
-                    () => GoToNextArea(finished));
-                });
-            });
+                // No map: one transition, load under the clouds, open on a ready scene
+                TransitionIntoNextArea(finished);
+            }
         });
     }
 
-    void GoToNextArea(bool finished)
+    void TransitionIntoNextArea(bool finished)
     {
-        if (finished)
+        if (startDialogueWhileOpening)
         {
-            Debug.LogWarning("You Finished The AREAS!!!");
-            EndGame();
+            PlayCloudTransition(
+                done => StartCoroutine(LoadNextArea(finished, done)),
+                null,
+                () => StartAreaAfter(finished, cloudTransitionDuration * dialogueOpenPoint));
         }
         else
         {
-            CurrentArea();
+            PlayCloudTransition(
+                done => StartCoroutine(LoadNextArea(finished, done)),
+                () => StartAreaAfter(finished, revealDelay));
         }
     }
 
-    void PlayCloudTransition(System.Action onCovered, System.Action onFinished)
+    /// <summary>Runs while the clouds are closed: get the map on screen and the camera on the traveler.</summary>
+    IEnumerator LoadMap(System.Action done)
+    {
+        screenChanger.SetVisible(false);
+        SetGameUIVisible(false);
+        mapSystem.PrepareTravel();
+
+        // Let the camera / line renderer settle before revealing
+        for (int i = 0; i < Mathf.Max(1, settleFrames); i++)
+            yield return null;
+
+        done();
+    }
+
+    /// <summary>Runs while the clouds are closed. Calls done() when everything is ready.</summary>
+    IEnumerator LoadNextArea(bool finished, System.Action done)
+    {
+        screenChanger.SetVisible(false);
+        if (mapSystem != null)
+            mapSystem.HideMap();
+
+        dialoguePrepared = false;
+
+        if (finished)
+        {
+            PrepareEnding();
+            dialoguePrepared = PrepareEndingDialogue();
+        }
+        else
+        {
+            AreasData area = SceneArea[Area_Index];
+
+            // Make sure the next music is loaded before it starts
+            // (cast through object so this compiles whatever type BackgroundMusic is)
+            AudioClip clip = (object)area.BackgroundMusic as AudioClip;
+            if (clip != null && clip.loadState != AudioDataLoadState.Loaded)
+            {
+                clip.LoadAudioData();
+                float t = 0f;
+                while (clip.loadState == AudioDataLoadState.Loading && t < audioLoadTimeout)
+                {
+                    t += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+
+            PrepareArea(true); // instant swap, nobody can see it
+            SetGameUIVisible(true);
+            dialoguePrepared = PrepareAreaDialogue(); // panel + characters ready, text not typed yet
+        }
+
+        // Let Unity finish layout / sprite uploads before revealing
+        for (int i = 0; i < settleFrames; i++)
+            yield return null;
+
+        done();
+    }
+
+    /// <summary>Starts the area dialogue (or ending) after a delay.</summary>
+    void StartAreaAfter(bool finished, float delay)
+    {
+        DOVirtual.DelayedCall(delay, () =>
+        {
+            isChangingArea = false;
+
+            if (finished)
+                Debug.Log("You Finished The AREAS!!!");
+
+            // Dialogue was already set up under the clouds -> just start typing
+            if (dialoguePrepared && dialogueSystem != null && dialogueSystem.IsPrepared)
+            {
+                dialoguePrepared = false;
+                dialogueSystem.StartPreparedDialogue();
+                return;
+            }
+
+            // Nothing prepared (no dialogue) -> do the normal flow
+            dialoguePrepared = false;
+            if (finished)
+                EndGame();
+            else
+                PlayAreaDialogue();
+        }).SetLink(gameObject);
+    }
+
+    void PlayCloudTransition(System.Action<System.Action> load, System.Action onFinished, System.Action onOpening = null)
     {
         TransitionScript transition = transitionScript != null ? transitionScript : TransitionScript.Instance;
 
         if (transition == null)
         {
             Debug.LogWarning("No TransitionScript in the scene, skipping cloud transition");
-            onCovered?.Invoke();
-            onFinished?.Invoke();
+            load(() =>
+            {
+                onOpening?.Invoke();
+                onFinished?.Invoke();
+            });
             return;
         }
 
@@ -350,7 +504,7 @@ public class ScenarioSystem : MonoBehaviour
             transition.gameObject.SetActive(true);
         }
 
-        transition.PlayTransitionAnimation(cloudTransitionDuration, 0f, onCovered, onFinished);
+        transition.PlayTransitionWithLoading(cloudTransitionDuration, 0f, load, onFinished, onOpening);
     }
 
     void WaitForRewardPanel(System.Action onFinished)
@@ -372,24 +526,6 @@ public class ScenarioSystem : MonoBehaviour
             onFinished?.Invoke();
         };
         panel.Closed += handler;
-    }
-
-    void ShowMap(System.Action onFinished)
-    {
-        if (mapSystem == null || Area_Index >= mapSystem.NodeCount)
-        {
-            onFinished?.Invoke();
-            return;
-        }
-
-        screenChanger.SetVisible(false);
-        SetGameUIVisible(false);
-
-        mapSystem.ShowTravel(Area_Index, () =>
-        {
-            SetGameUIVisible(true);
-            onFinished?.Invoke();
-        });
     }
 
     void SetGameUIVisible(bool visible)
@@ -422,10 +558,37 @@ public class ScenarioSystem : MonoBehaviour
         UpdateProgress(false);
     }
 
+    /// <summary>Traveler moves on the map while the overall bar fills along with it.</summary>
+    void PlayMapTravel(bool finished)
+    {
+        float fillFrom = progressTracker != null ? progressTracker.OverallValue : 0f;
+        float fillTo = progressTracker != null
+            ? progressTracker.GetOverall(Area_Index, 0, SceneArea.Length, roundsPerArea)
+            : 0f;
+
+        if (progressTracker == null)
+            Debug.LogWarning("ScenarioSystem: no ProgressTracker assigned, the map can't fill the overall slider.", this);
+        else
+            Debug.Log($"ScenarioSystem: map travel fills overall {fillFrom:P0} -> {fillTo:P0}", this);
+
+        mapSystem.PlayTravel(Area_Index,
+            () =>
+            {
+                holdOverallForTravel = false;
+                UpdateProgress(true); // snap to the exact final value
+                TransitionIntoNextArea(finished);
+            },
+            t =>
+            {
+                if (progressTracker != null)
+                    progressTracker.SetOverall(Mathf.Lerp(fillFrom, fillTo, t), true);
+            });
+    }
+
     void UpdateProgress(bool instant)
     {
         if (progressTracker != null)
-            progressTracker.SetProgress(Area_Index, rounds, SceneArea.Length, roundsPerArea, instant);
+            progressTracker.SetProgress(Area_Index, rounds, SceneArea.Length, roundsPerArea, instant, !holdOverallForTravel);
     }
 
     private void GetRandomScenario()
@@ -451,6 +614,7 @@ public class ScenarioSystem : MonoBehaviour
 
     void OnEmotionPicked(Emotions emotion)
     {
+        emotionPickerIndex = ActivePlayerIndex();
         playerSwitcher = false;
         ShowNextUI();
     }
@@ -481,8 +645,8 @@ public class ScenarioSystem : MonoBehaviour
 
         playerEmotionChecker();
         emotionChecker();
-        string lastPlayer = GetLastPlayer();
-        int lastPlayerIndex = GetLastPlayerIndex();
+        int pickerIndex = emotionPickerIndex;
+        string pickerName = GetPlayerName(pickerIndex);
         Emotions faceEmotion = faceCapture != null ? faceCapture.CurrentEmotion : Emotions.None;
         Emotions pickedEmotion = emotionPicker.PickedEmotion;
         bool isCorrect = isPLayerEmotionCorrect;
@@ -490,9 +654,9 @@ public class ScenarioSystem : MonoBehaviour
         if (isCorrect)
             correctGuesses++;
 
-        ShowResultPanel(lastPlayerIndex, faceEmotion, pickedEmotion, isCorrect, () =>
+        ShowResultPanel(pickerIndex, pickedEmotion, faceEmotion, isCorrect, () =>
         {
-            ContinueAfterResult(lastPlayer, isCorrect);
+            ContinueAfterResult(pickerName, isCorrect);
         });
     }
 
@@ -501,7 +665,11 @@ public class ScenarioSystem : MonoBehaviour
         string rewardMessage = $"\nCorrect guesses: {correctGuesses}/{roundsPerArea}";
 
         ShowNextUI();
-        GetRandomScenario();
+
+        // Don't load the next round's scenarios / round screen while switching areas,
+        // the new area will do it after its dialogue (continueButton).
+        if (!isChangingArea)
+            GetRandomScenario();
 
         if (!string.IsNullOrEmpty(areaResultMessage))
         {
@@ -534,7 +702,8 @@ public class ScenarioSystem : MonoBehaviour
         return string.IsNullOrEmpty(area.rewardName) ? result : result + $"\nYou earned: {area.rewardName}!";
     }
 
-    void EndGame()
+    /// <summary>Hide gameplay for the ending (safe to call more than once).</summary>
+    void PrepareEnding()
     {
         gameStarted = false;
         screenChanger.HideAll();
@@ -543,15 +712,48 @@ public class ScenarioSystem : MonoBehaviour
 
         if (!keepBackgroundOnEnd)
             ClearBackground();
+    }
 
-        PlayDialogue(endingDialogue, () =>
-        {
-            endResult.SetActive(true);
+    void EndGame()
+    {
+        PrepareEnding();
+        DialogueData dialogue = GetEndingDialogue(out RewardOutcome outcome);
+        PlayDialogue(dialogue, () => ShowEndResult(outcome));
+    }
 
-            if (RewardSystem.Instance != null)
-                RewardSystem.Instance.ShowRewards();
-            else
-                Debug.LogWarning("No RewardSystem in the scene");
-        });
+    /// <summary>Puts the ending dialogue on screen (no typing) while covered.</summary>
+    bool PrepareEndingDialogue()
+    {
+        DialogueData dialogue = GetEndingDialogue(out RewardOutcome outcome);
+        return PrepareDialogue(dialogue, () => ShowEndResult(outcome));
+    }
+
+    DialogueData GetEndingDialogue(out RewardOutcome outcome)
+    {
+        // Pick the ending BEFORE the dialogue so we know which dialogue to play
+        int rewardResult = RewardSystem.Instance != null ? RewardSystem.Instance.CollectedCount : 0;
+        outcome = rewardOutcomeSystem != null ? rewardOutcomeSystem.GetOutcome(rewardResult) : null;
+
+        if (rewardOutcomeSystem == null)
+            Debug.LogWarning("No RewardOutcomeSystem in the scene, using the fallback ending dialogue");
+
+        // Use the outcome's dialogue, or fall back to endingDialogue
+        return (outcome != null && outcome.dialogue != null) ? outcome.dialogue : endingDialogue;
+    }
+
+    void ShowEndResult(RewardOutcome outcome)
+    {
+        endResult.SetActive(true);
+
+        // Play the reward pop/shake now that the end result UI is visible
+        if (RewardSystem.Instance != null)
+            RewardSystem.Instance.ShowRewards();
+        else
+            Debug.LogWarning("No RewardSystem in the scene");
+
+        if (outcome != null)
+            outcome.onOutcome?.Invoke();
+        else if (rewardOutcomeSystem != null)
+            rewardOutcomeSystem.onNoMatch?.Invoke();
     }
 }

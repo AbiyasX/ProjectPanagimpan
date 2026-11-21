@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScenarioData
   scenarioTitle: Jeep
   scenaroSypnosis: You have been waiting for a jeep for a long time.
-  Image: {fileID: 21300000, guid: 56746eb067beac042bb6a18ef9853a92, type: 3}
+  Image: {fileID: 21300000, guid: f9cd8dc5be5f158439e96ecdaaabeed9, type: 3}
   goodResult: 
   badResult: 
   textScenario: You have been waiting for a jeep for a long time. Finally, one comes.

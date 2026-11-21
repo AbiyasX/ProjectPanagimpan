@@ -371,7 +371,8 @@ public class TutorialDirector : MonoBehaviour
             yield return PracticeRound(2, 1, prompts2);
 
             yield return Say(
-                Parent("Great job, both of you! On the real journey, you'll keep switching turns at every stop. The more you share and understand each other, the more your kite charges up, and the more gifts you can bring!"),
+                Parent("Great job, both of you! On the real journey, you'll keep switching turns at every stop."),
+                Parent("The more you share and understand each other, the more your kite charges up, and the more gifts you can bring!"),
                 Kid2("Let's try to get a lot!"),
                 Kid1("Wow Nanay, you know a lot! Thank you!"),
                 Kid2("Now we won't get lost!"),

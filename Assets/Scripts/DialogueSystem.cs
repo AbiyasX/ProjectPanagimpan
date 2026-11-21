@@ -42,11 +42,13 @@ public class DialogueSystem : MonoBehaviour
     private DialogueData currentDialogue;
     private Action onDialogueFinished;
     private bool isPlaying;
+    private bool isPrepared;
     private int lastTypedLength;
 
     private readonly Dictionary<string, string> textReplacements = new Dictionary<string, string>();
 
     public bool IsPlaying => isPlaying;
+    public bool IsPrepared => isPrepared;
 
     void Awake()
     {
@@ -59,7 +61,7 @@ public class DialogueSystem : MonoBehaviour
 
     void Start()
     {
-        if (!isPlaying)
+        if (!isPlaying && !isPrepared)
         {
             dialoguePanel.SetActive(false);
             dialogueBackGround.SetActive(false);
@@ -190,25 +192,60 @@ public class DialogueSystem : MonoBehaviour
         PlayDialogue(dialogueData[dialogueIndex]);
     }
 
+    /// <summary>Prepare + start right away (same as before).</summary>
     public void PlayDialogue(DialogueData dialogue, Action onFinished = null)
     {
-        if (dialogue == null || dialogue.dialogue_Texts == null || dialogue.dialogue_Texts.Length == 0)
+        if (!PrepareDialogue(dialogue, onFinished))
         {
             Debug.LogWarning("Dialogue is empty, skipping");
             onFinished?.Invoke();
             return;
         }
 
+        StartPreparedDialogue();
+    }
+
+    /// <summary>
+    /// Call while the screen is covered: shows the panel, background, characters and the
+    /// first speaker name, with the text hidden. Nothing types and taps are ignored until
+    /// StartPreparedDialogue(). Returns false if the dialogue is empty (onFinished is NOT called).
+    /// </summary>
+    public bool PrepareDialogue(DialogueData dialogue, Action onFinished = null)
+    {
+        if (dialogue == null || dialogue.dialogue_Texts == null || dialogue.dialogue_Texts.Length == 0)
+            return false;
+
+        typeTween?.Kill();
+
         currentDialogue = dialogue;
         onDialogueFinished = onFinished;
         textIndex = 0;
-        isPlaying = true;
+        isPlaying = false;
+        isPrepared = true;
 
         dialoguePanel.SetActive(true);
         dialogueBackGround.SetActive(true);
 
         currentDialogue.startTriggerEvent?.Invoke();
 
+        // Lay out the first line (speaker + talking pose) without typing it yet
+        var line = currentDialogue.dialogue_Texts[0];
+        speakerUI.text = ApplyReplacements(GetSpeaker(line));
+        UpdateTalkingCharacters(null); // everyone idle until the line actually starts
+        dialogueTextUI.text = ApplyReplacements(line.dialogueText);
+        dialogueTextUI.maxVisibleCharacters = 0;
+        dialogueTextUI.ForceMeshUpdate();
+
+        return true;
+    }
+
+    /// <summary>Starts typing a dialogue set up with PrepareDialogue().</summary>
+    public void StartPreparedDialogue()
+    {
+        if (!isPrepared || currentDialogue == null) return;
+
+        isPrepared = false;
+        isPlaying = true;
         StartLine();
     }
 
@@ -335,6 +372,7 @@ public class DialogueSystem : MonoBehaviour
         currentDialogue.endTriggerEvent?.Invoke();
         typeTween?.Kill();
         isPlaying = false;
+        isPrepared = false;
 
         UpdateTalkingCharacters(null);
         speakerUI.text = "";

@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ScenarioData
   scenarioTitle: Swing
   scenaroSypnosis: Your friend is pushing you on the swing.
-  Image: {fileID: 21300000, guid: e776a7af7f8c0a8459a23e9d198b797b, type: 3}
+  Image: {fileID: 21300000, guid: 85d17c91dfcb87d49886cfa7a2f9de5b, type: 3}
   goodResult: 
   badResult: 
   textScenario: 'Your friend is pushing you on the swing. You go higher and higher.
