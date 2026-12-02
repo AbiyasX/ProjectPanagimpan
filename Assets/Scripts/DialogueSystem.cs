@@ -50,6 +50,47 @@ public class DialogueSystem : MonoBehaviour
     public bool IsPlaying => isPlaying;
     public bool IsPrepared => isPrepared;
 
+    [FoldoutGroup("Cheats"), Tooltip("Testing: every dialogue ends as soon as it starts (its finish event still runs, so the game continues).")]
+    public bool skipAllDialogue = false;
+
+    /// <summary>Ends the current dialogue right away, as if the last line was tapped away. The game continues normally.</summary>
+    [FoldoutGroup("Cheats"), Button("⏭ Skip Dialogue"), EnableIf("@UnityEngine.Application.isPlaying")]
+    public void SkipDialogue()
+    {
+        if (currentDialogue == null) return;
+
+        // Set up but not started yet (e.g. under the clouds): skip it the moment it starts,
+        // so whoever is waiting to start it isn't confused.
+        if (isPrepared && !isPlaying)
+        {
+            skipWhenStarted = true;
+            return;
+        }
+
+        if (isPlaying) EndDialogue();
+    }
+
+    bool skipWhenStarted;
+
+    /// <summary>Closes the dialogue WITHOUT running its finish event (nothing happens afterwards).</summary>
+    public void StopDialogue()
+    {
+        typeTween?.Kill();
+        isPlaying = false;
+        isPrepared = false;
+        skipWhenStarted = false;
+        onDialogueFinished = null;
+        currentDialogue = null;
+        textIndex = 0;
+
+        UpdateTalkingCharacters(null);
+        speakerUI.text = "";
+        dialogueTextUI.text = "";
+        dialogueTextUI.maxVisibleCharacters = 99999;
+        dialoguePanel.SetActive(false);
+        dialogueBackGround.SetActive(false);
+    }
+
     void Awake()
     {
         if (typingAudioSource == null)
@@ -246,6 +287,14 @@ public class DialogueSystem : MonoBehaviour
 
         isPrepared = false;
         isPlaying = true;
+
+        if (skipAllDialogue || skipWhenStarted)
+        {
+            skipWhenStarted = false;
+            EndDialogue();
+            return;
+        }
+
         StartLine();
     }
 

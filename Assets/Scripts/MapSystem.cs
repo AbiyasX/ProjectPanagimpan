@@ -48,12 +48,18 @@ public class MapSystem : MonoBehaviour
     public string[] areaNames;
     [Tooltip("{0} = area name. e.g. \"Next stop: {0}\"")]
     public string areaNameFormat = "{0}";
-    [Tooltip("Pop the text when the name fades back in. 0 = off.")]
+    [Tooltip("Pop the name when it fades back in. 0 = off.")]
     public float namePopScale = 0.25f;
     [Tooltip("Fade out when the traveler starts moving.")]
     public float nameFadeOutDuration = 0.3f;
     [Tooltip("Fade in when the traveler reaches the destination.")]
     public float nameFadeInDuration = 0.4f;
+
+    [Header("Area Name Background")]
+    [Tooltip("Optional. The Image behind the name (banner, label...). Fades and pops together with the name. Tip: make the text a child of it.")]
+    public Image areaNameBackground;
+    [Tooltip("Optional. A different background per node, same order as Map Nodes. Leave empty (or a slot empty) to keep the current background.")]
+    public Sprite[] areaBackgrounds;
 
     [Header("Curve")]
     [Range(0f, 1f)] public float curveStrength = 0.5f;
@@ -221,21 +227,34 @@ public class MapSystem : MonoBehaviour
         return areaNames != null && index >= 0 && index < areaNames.Length ? areaNames[index] : "";
     }
 
+    Sprite GetAreaBackground(int index)
+    {
+        return areaBackgrounds != null && index >= 0 && index < areaBackgrounds.Length ? areaBackgrounds[index] : null;
+    }
+
     /// <summary>
-    /// Show the name of a node in the Area Name text.
+    /// Show the name of a node in the Area Name text (with its background).
     /// animate = fade in + pop, otherwise it just appears.
     /// </summary>
     public void ShowAreaName(int index, bool animate)
     {
-        if (areaNameText == null) return;
+        if (areaNameText == null && areaNameBackground == null) return;
 
-        string name = GetAreaName(index);
-        areaNameText.text = string.IsNullOrWhiteSpace(name) ? "" : string.Format(areaNameFormat, name);
+        if (areaNameText != null)
+        {
+            string name = GetAreaName(index);
+            areaNameText.text = string.IsNullOrWhiteSpace(name) ? "" : string.Format(areaNameFormat, name);
+        }
+
+        // Optional per-node background picture
+        Sprite bg = GetAreaBackground(index);
+        if (areaNameBackground != null && bg != null)
+            areaNameBackground.sprite = bg;
 
         if (!animate || !Application.isPlaying)
         {
             KillNameTweens();
-            areaNameText.alpha = 1f;
+            SetNameAlpha(1f);
             return;
         }
 
@@ -243,38 +262,74 @@ public class MapSystem : MonoBehaviour
 
         if (namePopScale > 0f)
         {
-            Transform t = areaNameText.transform;
-            t.DOKill(true);
-            t.DOPunchScale(t.localScale * namePopScale, 0.35f, 6, 0.5f).SetLink(t.gameObject);
+            // Pop the background if there is one (the text pops with it if it's a child),
+            // otherwise pop the text.
+            Transform t = areaNameBackground != null ? areaNameBackground.transform : areaNameText.transform;
+            Pop(t, namePopScale);
+
+            if (areaNameBackground != null && areaNameText != null && !areaNameText.transform.IsChildOf(areaNameBackground.transform))
+                Pop(areaNameText.transform, namePopScale);
         }
     }
 
-    /// <summary>Fade the area name out (used when the traveler leaves).</summary>
+    /// <summary>Fade the area name (and its background) out (used when the traveler leaves).</summary>
     public void HideAreaName()
     {
-        if (areaNameText == null) return;
         FadeName(0f, nameFadeOutDuration);
     }
 
     void FadeName(float alpha, float duration)
     {
-        DOTween.Kill(areaNameText);
+        if (areaNameText != null) DOTween.Kill(areaNameText);
+        if (areaNameBackground != null) DOTween.Kill(areaNameBackground);
 
         if (duration <= 0f)
         {
-            areaNameText.alpha = alpha;
+            SetNameAlpha(alpha);
             return;
         }
 
-        DOTween.To(() => areaNameText.alpha, a => areaNameText.alpha = a, alpha, duration)
-               .SetTarget(areaNameText)
-               .SetLink(areaNameText.gameObject);
+        if (areaNameText != null)
+            DOTween.To(() => areaNameText.alpha, a => areaNameText.alpha = a, alpha, duration)
+                   .SetTarget(areaNameText)
+                   .SetLink(areaNameText.gameObject);
+
+        if (areaNameBackground != null)
+            areaNameBackground.DOFade(alpha, duration)
+                              .SetTarget(areaNameBackground)
+                              .SetLink(areaNameBackground.gameObject);
+    }
+
+    void SetNameAlpha(float alpha)
+    {
+        if (areaNameText != null) areaNameText.alpha = alpha;
+
+        if (areaNameBackground != null)
+        {
+            Color c = areaNameBackground.color;
+            c.a = alpha;
+            areaNameBackground.color = c;
+        }
     }
 
     void KillNameTweens()
     {
-        DOTween.Kill(areaNameText);
-        areaNameText.transform.DOKill(true);
+        if (areaNameText != null)
+        {
+            DOTween.Kill(areaNameText);
+            areaNameText.transform.DOKill(true);
+        }
+        if (areaNameBackground != null)
+        {
+            DOTween.Kill(areaNameBackground);
+            areaNameBackground.transform.DOKill(true);
+        }
+    }
+
+    static void Pop(Transform t, float amount)
+    {
+        t.DOKill(true);
+        t.DOPunchScale(t.localScale * amount, 0.35f, 6, 0.5f).SetLink(t.gameObject);
     }
 
     void SpawnTraveler()

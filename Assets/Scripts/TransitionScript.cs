@@ -3,6 +3,7 @@ using System.Collections;
 using DG.Tweening;
 using Sirenix.OdinInspector;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class TransitionScript : MonoBehaviour
@@ -39,7 +40,25 @@ public class TransitionScript : MonoBehaviour
     [Tooltip("Small pop when the loading image appears. 0 = off.")]
     public float loadingPopScale = 0.2f;
 
+    [Header("Scene Transition")]
+    [Tooltip("Close/open time used by TransitionToScene().")]
+    public float sceneTransitionDuration = 1f;
+    [Tooltip("Frames to wait in the new scene (under the clouds) before opening, so layout/sprites settle.")]
+    public int arriveSettleFrames = 2;
+
     public bool IsPlaying { get; private set; }
+
+    /// True while a scene change is in progress (clouds closing in the old scene, or opening in the new one).
+    public static bool IsChangingScene { get; private set; }
+
+    /// Fired in the new scene when the clouds start opening / have fully opened.
+    public static event Action SceneRevealStarted;
+    public static event Action SceneRevealFinished;
+
+    // Carried over from the old scene to the new one
+    static bool arriveCovered;
+    static float arriveOpenDuration = 1f;
+    bool loadingScene;
 
     RectTransform leftRect;
     RectTransform rightRect;
@@ -54,7 +73,8 @@ public class TransitionScript : MonoBehaviour
 
     void Awake()
     {
-        if (Instance == null) Instance = this;
+        // The scene we're arriving in takes over (the old scene's one is going away)
+        if (Instance == null || arriveCovered) Instance = this;
 
         Init();
         leftRect.anchoredPosition = LeftOpenPos();
@@ -65,6 +85,147 @@ public class TransitionScript : MonoBehaviour
         SetPanelAlpha(0f);
         if (fadePanel != null) fadePanel.gameObject.SetActive(false);
         HideLoadingInstant();
+
+        // Coming from another scene through TransitionToScene: start fully covered
+        if (arriveCovered && Instance == this)
+        {
+            leftCloud.SetActive(true);
+            rightCloud.SetActive(true);
+            leftRect.anchoredPosition = leftClosedPos;
+            rightRect.anchoredPosition = rightClosedPos;
+
+            if (fadePanel != null)
+            {
+                fadePanel.gameObject.SetActive(true);
+                SetPanelAlpha(panelMaxAlpha / 255f);
+            }
+
+            IsPlaying = true;
+        }
+    }
+
+    void Start()
+    {
+        if (arriveCovered && Instance == this)
+        {
+            arriveCovered = false;
+            StartCoroutine(ArriveRoutine());
+        }
+    }
+
+    IEnumerator ArriveRoutine()
+    {
+        // Let the new scene finish setting up under the clouds
+        for (int i = 0; i < Mathf.Max(1, arriveSettleFrames); i++)
+            yield return null;
+
+        SceneRevealStarted?.Invoke();
+
+        float duration = arriveOpenDuration;
+        seq = DOTween.Sequence().SetUpdate(true);
+        seq.Append(leftRect.DOAnchorPos(LeftOpenPos(), duration).SetEase(openEase))
+           .Join(rightRect.DOAnchorPos(RightOpenPos(), duration).SetEase(openEase));
+        if (fadePanel != null)
+            seq.Join(fadePanel.DOFade(0f, duration).SetEase(panelEase));
+
+        seq.OnComplete(() =>
+        {
+            seq = null;
+            leftCloud.SetActive(false);
+            rightCloud.SetActive(false);
+            if (fadePanel != null) fadePanel.gameObject.SetActive(false);
+            IsPlaying = false;
+            IsChangingScene = false;
+            SceneRevealFinished?.Invoke();
+        });
+    }
+
+    // ---------------- Scene transitions ----------------
+
+    /// Turns this object and every parent on, so the transition can run even if it was switched off.
+    public static void ActivateWithParents(Transform t)
+    {
+        for (Transform p = t; p != null; p = p.parent)
+            if (!p.gameObject.activeSelf) p.gameObject.SetActive(true);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        arriveCovered = false;
+        IsChangingScene = false;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    /// If the new scene's transition is turned off in the Hierarchy, turn it on so it can open the clouds.
+    static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (!arriveCovered) return;
+
+        TransitionScript found = null;
+        foreach (TransitionScript ts in FindObjectsByType<TransitionScript>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (ts.gameObject.scene == scene) { found = ts; break; }
+        }
+
+        if (found == null)
+        {
+            Debug.LogWarning($"TransitionScript: scene '{scene.name}' has no cloud transition, so the clouds can't open there.");
+            arriveCovered = false;
+            IsChangingScene = false;
+            return;
+        }
+
+        if (!found.gameObject.activeInHierarchy)
+            ActivateWithParents(found.transform); // runs its Awake -> starts covered, then opens
+    }
+
+    /// <summary>Clouds close, the scene loads under them, and the clouds open in the new scene.</summary>
+    public void TransitionToScene(string sceneName)
+    {
+        TransitionToScene(sceneName, sceneTransitionDuration);
+    }
+
+    public void TransitionToScene(string sceneName, float duration)
+    {
+        if (loadingScene) return; // already going somewhere
+        loadingScene = true;
+        IsChangingScene = true;
+
+        // A pause menu may have stopped time; the clouds need it running
+        Time.timeScale = 1f;
+
+        PlayTransitionWithLoading(duration, 0f, done =>
+        {
+            arriveCovered = true;
+            arriveOpenDuration = duration;
+            StartCoroutine(LoadSceneRoutine(sceneName));
+            // done() is never called: the new scene opens the clouds
+        });
+    }
+
+    IEnumerator LoadSceneRoutine(string sceneName)
+    {
+        float start = Time.unscaledTime;
+
+        AsyncOperation op = SceneManager.LoadSceneAsync(sceneName);
+        if (op == null)
+        {
+            Debug.LogError($"TransitionScript: couldn't load scene '{sceneName}'. Is it added to Build Settings?", this);
+            arriveCovered = false;
+            loadingScene = false;
+            IsChangingScene = false;
+            yield break;
+        }
+
+        op.allowSceneActivation = false;
+
+        // Switch only once the clouds are fully closed and the minimum hold has passed
+        while (op.progress < 0.9f || !closeDone || Time.unscaledTime - start < holdTime)
+            yield return null;
+
+        op.allowSceneActivation = true;
     }
 
     void OnDestroy()
@@ -175,7 +336,8 @@ public class TransitionScript : MonoBehaviour
         // Wait until loaded AND minimum hold passed AND clouds finished closing
         while (!ready || !closeDone || Time.unscaledTime - coveredStart < holdTime)
         {
-            if (Time.unscaledTime - coveredStart > maxLoadingTime)
+            // (no timeout while a scene is loading: the new scene opens the clouds)
+            if (!loadingScene && Time.unscaledTime - coveredStart > maxLoadingTime)
             {
                 Debug.LogWarning("TransitionScript: loading took too long, opening anyway", this);
                 closeDone = true;
@@ -185,6 +347,9 @@ public class TransitionScript : MonoBehaviour
         }
 
         coveredRoutine = null;
+
+        // Scene is loading: stay covered, the new scene opens the clouds
+        if (loadingScene) yield break;
 
         // ---- Loading image out (at the same time as the clouds start opening) ----
         if (useLoading)

@@ -12,7 +12,7 @@ public enum Emotions
     Yucky = 4,
     Scared = 8,
     Happy = 16,
-    Neutral = 32,
+    Fair = 32,
     Sad = 64,
     Surprise = 128
 }

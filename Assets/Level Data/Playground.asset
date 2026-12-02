@@ -21,8 +21,8 @@ MonoBehaviour:
   Player1Sprite: {fileID: 21300000, guid: c8f8deb1340091d438cc93abc311fd75, type: 3}
   Player2Sprite: {fileID: 21300000, guid: 1bcfb5437d1799f4fb4eaec33bbd10ea, type: 3}
   overridePositions: 1
-  player1Position: {x: 126, y: 12}
-  player2Position: {x: -133, y: -0.0000019073}
+  player1Position: {x: 75.750824, y: 32.09955}
+  player2Position: {x: -72.70099, y: 30.149414}
   BackgroundMusic: {fileID: 8300000, guid: af890908458682c4295ea706d5b8e5df, type: 3}
   areaDialogue: {fileID: 11400000, guid: 1212ec596d8441a40971f02a0925bb22, type: 2}
   possbileScenarios:

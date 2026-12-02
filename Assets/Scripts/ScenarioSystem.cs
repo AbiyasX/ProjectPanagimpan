@@ -595,10 +595,13 @@ public class ScenarioSystem : MonoBehaviour
     {
         playerSwitcher = true;
         if (Area_Index >= SceneArea.Length) return;
-        scenarioPicker.ShowRandomChoices(SceneArea[Area_Index].possbileScenarios);
 
+        // Start the round screen FIRST so the picker sees it and waits for its outro
         if (screenChanger.IsVisible && RoundSystem.Instance != null)
             RoundSystem.Instance.OpenRoundScreen(rounds + 1);
+
+        // Fills the cards now (hidden), deals them in when the round outro ends
+        scenarioPicker.ShowRandomChoices(SceneArea[Area_Index].possbileScenarios);
     }
 
     public void SelectScene(int index)
@@ -739,6 +742,180 @@ public class ScenarioSystem : MonoBehaviour
 
         // Use the outcome's dialogue, or fall back to endingDialogue
         return (outcome != null && outcome.dialogue != null) ? outcome.dialogue : endingDialogue;
+    }
+
+    // ───────────────────────── Cheats (Play Mode only) ─────────────────────────
+
+    public enum CheatRewardMode { KeepCurrent, CollectAll, CollectNone, CollectCount }
+
+    [FoldoutGroup("Cheats"), Tooltip("What to do with the rewards before jumping to the ending. The ending you get depends on how many are collected.")]
+    public CheatRewardMode cheatRewards = CheatRewardMode.KeepCurrent;
+
+    [FoldoutGroup("Cheats"), ShowIf("@cheatRewards == CheatRewardMode.CollectCount"), MinValue(0)]
+    public int cheatRewardCount = 2;
+
+    [FoldoutGroup("Cheats"), Tooltip("Skip the ending dialogue and go straight to the end result screen.")]
+    public bool cheatSkipEndingDialogue = false;
+
+    [FoldoutGroup("Cheats"), Button("⏭ Skip To Ending", ButtonSizes.Large), EnableIf("@UnityEngine.Application.isPlaying")]
+    public void CheatSkipToEnding()
+    {
+        Debug.Log($"[CHEAT] Skipping to the ending (rewards: {cheatRewards}, skip dialogue: {cheatSkipEndingDialogue})", this);
+
+        StopAllCoroutines();
+        ApplyCheatRewards();
+
+        // Close whatever is on screen right now
+        if (RoundSystem.Instance != null && RoundSystem.Instance.IsShowing)
+            RoundSystem.Instance.CloseRoundScreen();
+        if (mapSystem != null)
+            mapSystem.HideMap();
+
+        // Pretend every area is done
+        Area_Index = SceneArea.Length;
+        rounds = 0;
+        isChangingArea = false;
+        dialoguePrepared = false;
+        holdOverallForTravel = false;
+        UpdateProgress(true);
+
+        if (cheatSkipEndingDialogue)
+        {
+            PrepareEnding();
+            GetEndingDialogue(out RewardOutcome outcome);
+            ShowEndResult(outcome);
+        }
+        else
+        {
+            EndGame();
+        }
+    }
+
+    /// Ends the dialogue that's playing right now; the game carries on as if it was tapped through.
+    [FoldoutGroup("Cheats"), PropertySpace(10), Button("⏭ Skip Dialogue", ButtonSizes.Large), EnableIf("@UnityEngine.Application.isPlaying")]
+    public void CheatSkipDialogue()
+    {
+        if (dialogueSystem == null || (!dialogueSystem.IsPlaying && !dialogueSystem.IsPrepared))
+        {
+            Debug.LogWarning("[CHEAT] No dialogue is playing.", this);
+            return;
+        }
+
+        Debug.Log("[CHEAT] Skipping dialogue", this);
+        dialogueSystem.SkipDialogue();
+    }
+
+    [FoldoutGroup("Cheats"), ShowInInspector, LabelText("Skip All Dialogue"), Tooltip("Testing: every dialogue ends as soon as it starts.")]
+    bool CheatSkipAllDialogue
+    {
+        get => dialogueSystem != null && dialogueSystem.skipAllDialogue;
+        set { if (dialogueSystem != null) dialogueSystem.skipAllDialogue = value; }
+    }
+
+    [FoldoutGroup("Cheats"), PropertySpace(10), Tooltip("Give the area's reward when skipping it (as if you got enough correct guesses).")]
+    public bool cheatEarnAreaReward = false;
+
+    [FoldoutGroup("Cheats"), ShowInInspector, ReadOnly, LabelText("Current Area")]
+    string CheatCurrentArea => SceneArea == null ? "-" :
+        Area_Index >= SceneArea.Length ? "Finished" :
+        $"{Area_Index} ({(SceneArea[Area_Index] != null ? SceneArea[Area_Index].name : "empty")}), round {rounds + 1}/{roundsPerArea}";
+
+    /// Finishes the current area right away and goes to the next one (map travel + clouds, like normal).
+    [FoldoutGroup("Cheats"), Button("⏩ Skip Current Area", ButtonSizes.Large), EnableIf("@UnityEngine.Application.isPlaying")]
+    public void CheatSkipArea()
+    {
+        if (!CanCheatChangeArea()) return;
+
+        Debug.Log($"[CHEAT] Skipping area {Area_Index} (earn reward: {cheatEarnAreaReward})", this);
+        CloseRoundForCheat();
+
+        if (cheatEarnAreaReward)
+        {
+            correctGuesses = Mathf.Max(correctGuesses, correctGuessesForReward);
+            areaResultMessage = CheckAreaReward(); // gives the reward (reward panel shows first)
+        }
+
+        rounds = 0;
+        nextArea();
+        UpdateProgress(false);
+    }
+
+    /// Jumps to any area (0 = first). The traveler moves there on the map. Rewards of skipped areas are not given.
+    [FoldoutGroup("Cheats"), Button("⏩ Jump To Area"), EnableIf("@UnityEngine.Application.isPlaying")]
+    public void CheatJumpToArea(int areaIndex)
+    {
+        if (!CanCheatChangeArea()) return;
+
+        if (SceneArea == null || areaIndex < 0 || areaIndex >= SceneArea.Length)
+        {
+            Debug.LogWarning($"[CHEAT] Area {areaIndex} doesn't exist (0 to {(SceneArea != null ? SceneArea.Length - 1 : -1)}).", this);
+            return;
+        }
+
+        if (areaIndex == Area_Index)
+        {
+            Debug.LogWarning("[CHEAT] Already in that area.", this);
+            return;
+        }
+
+        Debug.Log($"[CHEAT] Jumping from area {Area_Index} to area {areaIndex}", this);
+        CloseRoundForCheat();
+
+        rounds = 0;
+        Area_Index = areaIndex - 1; // nextArea() adds 1
+        nextArea();
+        UpdateProgress(false);
+    }
+
+    bool CanCheatChangeArea()
+    {
+        if (SceneArea == null || Area_Index >= SceneArea.Length)
+        {
+            Debug.LogWarning("[CHEAT] The game is already finished.", this);
+            return false;
+        }
+        if (isChangingArea)
+        {
+            Debug.LogWarning("[CHEAT] Already moving to the next area, wait for it to finish.", this);
+            return false;
+        }
+        return true;
+    }
+
+    /// Hides the round's screens so nothing is left open behind the clouds.
+    void CloseRoundForCheat()
+    {
+        // Close any dialogue without letting it start a round afterwards
+        if (dialogueSystem != null && (dialogueSystem.IsPlaying || dialogueSystem.IsPrepared))
+            dialogueSystem.StopDialogue();
+
+        if (RoundSystem.Instance != null && RoundSystem.Instance.IsShowing)
+            RoundSystem.Instance.CloseRoundScreen();
+
+        if (resultPanel != null && resultPanel.IsShowing)
+            Debug.LogWarning("[CHEAT] A result panel is open; it will stay until it's closed.", this);
+
+        screenChanger.SetVisible(false);
+        int guard = screenChanger.ScreenCount + 1;
+        while (screenChanger.CurrentIndex != 0 && guard-- > 0)
+            screenChanger.NextScreen(); // back to the first screen for the next area
+
+        if (faceCapture != null)
+            faceCapture.SetActive(false);
+    }
+
+    void ApplyCheatRewards()
+    {
+        RewardSystem rs = RewardSystem.Instance;
+        if (rs == null || cheatRewards == CheatRewardMode.KeepCurrent) return;
+
+        // Set directly (not Collect()) so no reward pop-up panels appear
+        for (int i = 0; i < rs.rewards.Count; i++)
+        {
+            bool collect = cheatRewards == CheatRewardMode.CollectAll ||
+                           (cheatRewards == CheatRewardMode.CollectCount && i < cheatRewardCount);
+            rs.rewards[i].isCollected = collect;
+        }
     }
 
     void ShowEndResult(RewardOutcome outcome)
